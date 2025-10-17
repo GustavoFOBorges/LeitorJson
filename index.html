@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Viagem no Tempo — Internet Archive</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    #previewFrame {
+      width: 100%;
+      height: 600px;
+      border: 1px solid #ccc;
+      margin-top: 1rem;
+      border-radius: .5rem;
+    }
+  </style>
+</head>
+<body class="bg-light">
+  <div class="container py-4">
+    <h1 class="mb-4">🕰️ Viagem no Tempo</h1>
+
+    <div class="mb-3">
+      <label for="siteSelect" class="form-label">Selecione um site:</label>
+      <select id="siteSelect" class="form-select form-select-sm" size="8"></select>
+    </div>
+
+    <button id="fetchBtn" class="btn btn-primary mb-4">Buscar datas no Wayback</button>
+
+    <h3>Datas disponíveis</h3>
+    <p class="text-muted">Clique em uma data para carregar o snapshot no visualizador abaixo.</p>
+    <div id="dates" class="list-group mb-3"></div>
+
+    <h3>Visualizador</h3>
+    <iframe id="previewFrame" src="about:blank"></iframe>
+</div>
+
+<script>
+const siteSelect = document.getElementById('siteSelect');
+const fetchBtn = document.getElementById('fetchBtn');
+const datesDiv = document.getElementById('dates');
+const previewFrame = document.getElementById('previewFrame');
+
+let allSites = [];
+
+// Carrega sites.txt
+async function loadSites() {
+  try {
+    const res = await fetch('sites.txt');
+    const text = await res.text();
+    allSites = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+
+    siteSelect.innerHTML = '';
+    for (const site of allSites) {
+      const opt = document.createElement('option');
+      opt.value = site;
+      opt.textContent = site;
+      siteSelect.appendChild(opt);
+    }
+  } catch (err) {
+    alert('Erro ao carregar sites.txt: ' + err);
+  }
+}
+
+function tsToReadable(ts) {
+  const y = ts.slice(0,4), m = ts.slice(4,6), d = ts.slice(6,8),
+        hh = ts.slice(8,10)||'00', mm = ts.slice(10,12)||'00';
+  return `${y}-${m}-${d} ${hh}:${mm}`;
+}
+
+function snapshotUrl(ts, original) {
+  return `https://web.archive.org/web/${ts}/${original}`;
+}
+
+async function fetchSnapshots(url) {
+  datesDiv.innerHTML = '<div class="text-muted p-2">Carregando...</div>';
+  try {
+    const res = await fetch(`/api/wayback?url=${encodeURIComponent(url)}&limit=200`);
+    if (!res.ok) throw new Error('Erro do servidor');
+    const data = await res.json();
+    renderSnapshots(data.snapshots);
+  } catch (err) {
+    datesDiv.innerHTML = `<div class="text-danger">Erro: ${err.message}</div>`;
+  }
+}
+
+function renderSnapshots(list) {
+  if (!list || list.length === 0) {
+    datesDiv.innerHTML = '<div class="text-muted">Nenhum snapshot encontrado.</div>';
+    previewFrame.src = 'about:blank';
+    return;
+  }
+
+  list.sort((a,b) => b.timestamp.localeCompare(a.timestamp));
+  datesDiv.innerHTML = '';
+
+  for (const s of list) {
+    const a = document.createElement('button');
+    a.type = 'button';
+    a.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center';
+    a.innerHTML = `<span>${tsToReadable(s.timestamp)}</span><small class="text-muted">${s.original}</small>`;
+    a.addEventListener('click', () => {
+      previewFrame.src = snapshotUrl(s.timestamp, s.original);
+    });
+    datesDiv.appendChild(a);
+  }
+}
+
+fetchBtn.addEventListener('click', () => {
+  const sel = siteSelect.value;
+  if (!sel) { alert('Selecione um site primeiro'); return; }
+  fetchSnapshots(sel);
+});
+
+// Carregar sites ao iniciar
+loadSites();
+</script>
+</body>
+</html>
